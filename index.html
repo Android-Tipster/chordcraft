@@ -1,0 +1,972 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ChordCraft - AI Songwriting Assistant</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #0d0d1a;
+      --bg2:      #13132a;
+      --bg3:      #1a1a38;
+      --gold:     #f0c040;
+      --gold2:    #c8971a;
+      --purple:   #7c3aed;
+      --text:     #e8e4f0;
+      --muted:    #8882a0;
+      --border:   rgba(240,192,64,0.18);
+      --radius:   12px;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Staff lines background */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        transparent,
+        transparent 28px,
+        rgba(240,192,64,0.04) 28px,
+        rgba(240,192,64,0.04) 30px
+      );
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 0 16px 48px;
+    }
+
+    /* Header */
+    header {
+      text-align: center;
+      padding: 48px 0 32px;
+    }
+
+    .logo {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .logo-icon {
+      font-size: 36px;
+      filter: drop-shadow(0 0 12px var(--gold));
+    }
+
+    h1 {
+      font-size: clamp(28px, 5vw, 42px);
+      font-weight: 800;
+      background: linear-gradient(135deg, var(--gold), #fff 60%, var(--gold));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      letter-spacing: -0.5px;
+    }
+
+    .tagline {
+      color: var(--muted);
+      font-size: 16px;
+      margin-top: 6px;
+    }
+
+    /* API Key Banner */
+    .api-banner {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      margin-bottom: 28px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .api-banner.configured {
+      border-color: rgba(100,220,100,0.25);
+    }
+
+    .api-banner label {
+      font-size: 13px;
+      color: var(--muted);
+      white-space: nowrap;
+      font-weight: 500;
+    }
+
+    .api-key-row {
+      display: flex;
+      gap: 8px;
+      flex: 1;
+      min-width: 200px;
+    }
+
+    .api-banner input {
+      flex: 1;
+      background: var(--bg3);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 8px;
+      padding: 8px 12px;
+      color: var(--text);
+      font-size: 13px;
+      font-family: monospace;
+    }
+
+    .api-banner input:focus { outline: 1px solid var(--gold); }
+
+    .btn-small {
+      background: var(--gold);
+      color: #000;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: opacity 0.15s;
+    }
+
+    .btn-small:hover { opacity: 0.85; }
+
+    .key-status {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 20px;
+      white-space: nowrap;
+    }
+
+    .key-status.ok { background: rgba(100,220,100,0.15); color: #6ddc6d; }
+    .key-status.missing { background: rgba(240,192,64,0.15); color: var(--gold); }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      gap: 4px;
+      background: var(--bg2);
+      border-radius: var(--radius);
+      padding: 4px;
+      margin-bottom: 20px;
+      overflow-x: auto;
+    }
+
+    .tab-btn {
+      flex: 1;
+      min-width: 120px;
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 10px 14px;
+      border-radius: 9px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 500;
+      transition: all 0.2s;
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .tab-btn:hover { color: var(--text); background: var(--bg3); }
+
+    .tab-btn.active {
+      background: linear-gradient(135deg, var(--gold2), var(--gold));
+      color: #000;
+      font-weight: 700;
+    }
+
+    /* Tool Cards */
+    .tool-panel { display: none; }
+    .tool-panel.active { display: block; }
+
+    .card {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+
+    .card h2 {
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .card p.desc {
+      color: var(--muted);
+      font-size: 14px;
+      margin-bottom: 20px;
+      line-height: 1.5;
+    }
+
+    .form-group {
+      margin-bottom: 16px;
+    }
+
+    .form-group label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--gold);
+      margin-bottom: 6px;
+      letter-spacing: 0.3px;
+    }
+
+    .form-group input,
+    .form-group select,
+    .form-group textarea {
+      width: 100%;
+      background: var(--bg3);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 8px;
+      padding: 10px 14px;
+      color: var(--text);
+      font-size: 14px;
+      font-family: inherit;
+      resize: vertical;
+      transition: border-color 0.15s;
+    }
+
+    .form-group input:focus,
+    .form-group select:focus,
+    .form-group textarea:focus {
+      outline: none;
+      border-color: rgba(240,192,64,0.5);
+    }
+
+    .form-group select option { background: var(--bg3); }
+
+    .form-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    @media (max-width: 520px) { .form-row { grid-template-columns: 1fr; } }
+
+    /* Generate Button */
+    .btn-generate {
+      background: linear-gradient(135deg, var(--gold2), var(--gold));
+      color: #000;
+      border: none;
+      border-radius: 10px;
+      padding: 12px 24px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+
+    .btn-generate:hover { opacity: 0.9; transform: translateY(-1px); }
+    .btn-generate:active { transform: translateY(0); }
+    .btn-generate:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+    .spinner {
+      width: 16px;
+      height: 16px;
+      border: 2px solid rgba(0,0,0,0.3);
+      border-top-color: #000;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      display: none;
+    }
+
+    .btn-generate.loading .spinner { display: block; }
+    .btn-generate.loading .btn-label { display: none; }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Results */
+    .result-box {
+      margin-top: 20px;
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    .result-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(240,192,64,0.06);
+    }
+
+    .result-header span {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--gold);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .btn-copy {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .btn-copy:hover { border-color: var(--gold); color: var(--gold); }
+    .btn-copy.copied { border-color: #6ddc6d; color: #6ddc6d; }
+
+    .result-content {
+      padding: 20px;
+      font-size: 14px;
+      line-height: 1.7;
+      white-space: pre-wrap;
+    }
+
+    /* Chord highlighting */
+    .chord {
+      display: inline-block;
+      background: rgba(240,192,64,0.18);
+      color: var(--gold);
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-weight: 700;
+      font-family: monospace;
+      font-size: 13px;
+    }
+
+    /* Section headings in results */
+    .result-content strong {
+      color: var(--gold);
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    /* Error */
+    .error-msg {
+      background: rgba(220,80,80,0.15);
+      border: 1px solid rgba(220,80,80,0.3);
+      border-radius: 8px;
+      padding: 12px 16px;
+      color: #ff9090;
+      font-size: 14px;
+      margin-top: 16px;
+    }
+
+    /* Chord visual pills row */
+    .chord-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .chord-pill {
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 14px;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--gold);
+      font-family: monospace;
+    }
+
+    /* Footer */
+    footer {
+      text-align: center;
+      padding: 32px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    footer a { color: var(--gold); text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <!-- Header -->
+  <header>
+    <div class="logo">
+      <span class="logo-icon">🎸</span>
+      <h1>ChordCraft</h1>
+    </div>
+    <p class="tagline">AI-powered songwriting assistant for musicians and composers</p>
+  </header>
+
+  <!-- API Key -->
+  <div class="api-banner" id="apiBanner">
+    <label>Anthropic API Key</label>
+    <div class="api-key-row">
+      <input type="password" id="apiKeyInput" placeholder="sk-ant-api03-..." autocomplete="off">
+      <button class="btn-small" onclick="saveKey()">Save</button>
+    </div>
+    <span class="key-status missing" id="keyStatus">No key</span>
+  </div>
+
+  <!-- Tabs -->
+  <div class="tabs" role="tablist">
+    <button class="tab-btn active" onclick="switchTab('chord')" id="tab-chord">🎵 Chord Analyzer</button>
+    <button class="tab-btn" onclick="switchTab('song')" id="tab-song">📝 Song Builder</button>
+    <button class="tab-btn" onclick="switchTab('lyric')" id="tab-lyric">✍️ Lyric Workshop</button>
+    <button class="tab-btn" onclick="switchTab('genre')" id="tab-genre">🎛️ Genre Lab</button>
+  </div>
+
+  <!-- ===== TOOL 1: Chord Analyzer ===== -->
+  <div class="tool-panel active" id="panel-chord">
+    <div class="card">
+      <h2>🎵 Chord Analyzer</h2>
+      <p class="desc">Paste your chord progression to understand what key it's in, the emotional feel, what each chord is doing, and concrete suggestions for where to take it next.</p>
+
+      <div class="form-group">
+        <label>Chord Progression</label>
+        <input type="text" id="chord-input" placeholder="e.g. Am - F - C - G  or  I-IV-V-I  or  Dm7 - G7 - Cmaj7 - Am7" style="font-family:monospace;font-size:15px;">
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Genre / Context (optional)</label>
+          <input type="text" id="chord-genre" placeholder="e.g. indie folk, jazz, pop punk">
+        </div>
+        <div class="form-group">
+          <label>Section</label>
+          <select id="chord-section">
+            <option value="">Not specified</option>
+            <option>Verse</option>
+            <option>Chorus</option>
+            <option>Pre-chorus</option>
+            <option>Bridge</option>
+            <option>Intro / Outro</option>
+          </select>
+        </div>
+      </div>
+
+      <button class="btn-generate" onclick="runChordAnalyzer()">
+        <div class="spinner"></div>
+        <span class="btn-label">Analyze Chords</span>
+      </button>
+
+      <div id="chord-result" class="result-box" style="display:none;">
+        <div class="result-header">
+          <span>Analysis</span>
+          <button class="btn-copy" onclick="copyResult('chord-result-content', this)">Copy</button>
+        </div>
+        <div class="result-content" id="chord-result-content"></div>
+      </div>
+      <div id="chord-error" class="error-msg" style="display:none;"></div>
+    </div>
+  </div>
+
+  <!-- ===== TOOL 2: Song Builder ===== -->
+  <div class="tool-panel" id="panel-song">
+    <div class="card">
+      <h2>📝 Song Builder</h2>
+      <p class="desc">Describe your song concept and get a complete structural blueprint: which chord progressions fit each section, the emotional arc, tempo guidance, and arrangement notes.</p>
+
+      <div class="form-group">
+        <label>Song Theme / Concept</label>
+        <textarea id="song-theme" rows="3" placeholder="e.g. A bittersweet song about leaving your hometown for the first time. Nostalgic but hopeful. Driven acoustic guitar, some strings."></textarea>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Genre</label>
+          <select id="song-genre">
+            <option>Indie Folk</option>
+            <option>Pop</option>
+            <option>Rock</option>
+            <option>Alternative</option>
+            <option>Country</option>
+            <option>R&B / Soul</option>
+            <option>Jazz</option>
+            <option>Blues</option>
+            <option>Hip-Hop</option>
+            <option>Electronic / Synth-pop</option>
+            <option>Classical / Orchestral</option>
+            <option>Metal</option>
+            <option>Reggae</option>
+            <option>Gospel</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Key (optional)</label>
+          <select id="song-key">
+            <option value="">Let AI choose</option>
+            <option>C major / A minor</option>
+            <option>G major / E minor</option>
+            <option>D major / B minor</option>
+            <option>A major / F# minor</option>
+            <option>E major / C# minor</option>
+            <option>F major / D minor</option>
+            <option>Bb major / G minor</option>
+            <option>Eb major / C minor</option>
+          </select>
+        </div>
+      </div>
+
+      <button class="btn-generate" onclick="runSongBuilder()">
+        <div class="spinner"></div>
+        <span class="btn-label">Build Song Structure</span>
+      </button>
+
+      <div id="song-result" class="result-box" style="display:none;">
+        <div class="result-header">
+          <span>Song Blueprint</span>
+          <button class="btn-copy" onclick="copyResult('song-result-content', this)">Copy</button>
+        </div>
+        <div class="result-content" id="song-result-content"></div>
+      </div>
+      <div id="song-error" class="error-msg" style="display:none;"></div>
+    </div>
+  </div>
+
+  <!-- ===== TOOL 3: Lyric Workshop ===== -->
+  <div class="tool-panel" id="panel-lyric">
+    <div class="card">
+      <h2>✍️ Lyric Workshop</h2>
+      <p class="desc">Stuck on lyrics? Give a mood, theme, and style reference, and get concrete lyric ideas: verse lines, chorus hooks, imagery, metaphors, and rhyme options. Not finished lyrics, but real creative fuel.</p>
+
+      <div class="form-group">
+        <label>What this section is about</label>
+        <textarea id="lyric-theme" rows="3" placeholder="e.g. Verse 1: the moment I realized I was in love with my best friend but couldn't say anything. Quiet, internal, slightly anxious."></textarea>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Section</label>
+          <select id="lyric-section">
+            <option>Verse</option>
+            <option>Pre-chorus</option>
+            <option>Chorus</option>
+            <option>Bridge</option>
+            <option>Outro</option>
+            <option>Hook / Title line</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Style / Influence</label>
+          <input type="text" id="lyric-style" placeholder="e.g. Taylor Swift, Phoebe Bridgers, Hozier">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Rhyme scheme (optional)</label>
+        <select id="lyric-rhyme">
+          <option value="">Let AI choose</option>
+          <option value="ABAB">ABAB (alternating)</option>
+          <option value="AABB">AABB (couplets)</option>
+          <option value="ABCB">ABCB (ballad)</option>
+          <option value="free">Free verse / unrhymed</option>
+          <option value="internal">Internal rhymes only</option>
+        </select>
+      </div>
+
+      <button class="btn-generate" onclick="runLyricWorkshop()">
+        <div class="spinner"></div>
+        <span class="btn-label">Generate Lyric Ideas</span>
+      </button>
+
+      <div id="lyric-result" class="result-box" style="display:none;">
+        <div class="result-header">
+          <span>Lyric Ideas</span>
+          <button class="btn-copy" onclick="copyResult('lyric-result-content', this)">Copy</button>
+        </div>
+        <div class="result-content" id="lyric-result-content"></div>
+      </div>
+      <div id="lyric-error" class="error-msg" style="display:none;"></div>
+    </div>
+  </div>
+
+  <!-- ===== TOOL 4: Genre Lab ===== -->
+  <div class="tool-panel" id="panel-genre">
+    <div class="card">
+      <h2>🎛️ Genre Lab</h2>
+      <p class="desc">Deep-dive into any genre or fusion. Get the typical chord progressions, scales, rhythmic patterns, production characteristics, key influences, and what makes the genre emotionally distinctive.</p>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Genre or Subgenre</label>
+          <input type="text" id="genre-input" placeholder="e.g. Shoegaze, Dark Cabaret, Memphis Blues, Hyperpop">
+        </div>
+        <div class="form-group">
+          <label>Focus area</label>
+          <select id="genre-focus">
+            <option value="all">Full overview</option>
+            <option value="chords">Chord progressions only</option>
+            <option value="rhythm">Rhythm and groove</option>
+            <option value="production">Production and sound design</option>
+            <option value="lyrics">Lyrical themes and style</option>
+            <option value="structure">Song structure conventions</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Your goal (optional)</label>
+        <input type="text" id="genre-goal" placeholder="e.g. I write indie rock and want to incorporate some jazz harmony">
+      </div>
+
+      <button class="btn-generate" onclick="runGenreLab()">
+        <div class="spinner"></div>
+        <span class="btn-label">Explore Genre</span>
+      </button>
+
+      <div id="genre-result" class="result-box" style="display:none;">
+        <div class="result-header">
+          <span>Genre Profile</span>
+          <button class="btn-copy" onclick="copyResult('genre-result-content', this)">Copy</button>
+        </div>
+        <div class="result-content" id="genre-result-content"></div>
+      </div>
+      <div id="genre-error" class="error-msg" style="display:none;"></div>
+    </div>
+  </div>
+
+  <footer>
+    <p>ChordCraft uses <a href="https://anthropic.com" target="_blank">Claude AI</a> (your own API key). Your key never leaves your browser. &nbsp;|&nbsp; Built by <a href="https://github.com/Android-Tipster" target="_blank">@Android-Tipster</a></p>
+  </footer>
+</div>
+
+<script>
+// ---- API Key Management ----
+let apiKey = localStorage.getItem('chordcraft_key') || '';
+
+function initKey() {
+  if (apiKey) {
+    document.getElementById('apiKeyInput').value = apiKey;
+    document.getElementById('keyStatus').textContent = 'Key saved';
+    document.getElementById('keyStatus').className = 'key-status ok';
+    document.getElementById('apiBanner').className = 'api-banner configured';
+  }
+}
+
+function saveKey() {
+  const val = document.getElementById('apiKeyInput').value.trim();
+  if (!val) { alert('Please enter your Anthropic API key.'); return; }
+  apiKey = val;
+  localStorage.setItem('chordcraft_key', apiKey);
+  document.getElementById('keyStatus').textContent = 'Key saved';
+  document.getElementById('keyStatus').className = 'key-status ok';
+  document.getElementById('apiBanner').className = 'api-banner configured';
+}
+
+initKey();
+
+// ---- Tab Switching ----
+function switchTab(tab) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tool-panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('tab-' + tab).classList.add('active');
+  document.getElementById('panel-' + tab).classList.add('active');
+}
+
+// ---- Claude API Call ----
+async function callClaude(prompt) {
+  if (!apiKey) {
+    throw new Error('Please enter your Anthropic API key above before generating.');
+  }
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01',
+      'content-type': 'application/json',
+      'anthropic-dangerous-direct-browser-access': 'true'
+    },
+    body: JSON.stringify({
+      model: 'claude-haiku-4-5-20251001',
+      max_tokens: 1200,
+      messages: [{ role: 'user', content: prompt }]
+    })
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error?.message || `API error ${res.status}`);
+  }
+  const data = await res.json();
+  return data.content[0].text;
+}
+
+// ---- Copy to Clipboard ----
+function copyResult(id, btn) {
+  const text = document.getElementById(id).innerText;
+  navigator.clipboard.writeText(text).then(() => {
+    btn.textContent = 'Copied!';
+    btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1800);
+  });
+}
+
+// ---- Loading State Helpers ----
+function setLoading(btnEl, isLoading) {
+  if (isLoading) { btnEl.classList.add('loading'); btnEl.disabled = true; }
+  else { btnEl.classList.remove('loading'); btnEl.disabled = false; }
+}
+
+function showResult(prefix, text) {
+  document.getElementById(prefix + '-result').style.display = 'block';
+  document.getElementById(prefix + '-result-content').textContent = text;
+  document.getElementById(prefix + '-error').style.display = 'none';
+}
+
+function showError(prefix, msg) {
+  document.getElementById(prefix + '-result').style.display = 'none';
+  document.getElementById(prefix + '-error').style.display = 'block';
+  document.getElementById(prefix + '-error').textContent = msg;
+}
+
+// ---- Tool 1: Chord Analyzer ----
+async function runChordAnalyzer() {
+  const chords = document.getElementById('chord-input').value.trim();
+  if (!chords) { alert('Please enter a chord progression.'); return; }
+  const genre = document.getElementById('chord-genre').value.trim();
+  const section = document.getElementById('chord-section').value;
+
+  const prompt = `You are a music theory expert and professional songwriter. Analyze this chord progression for a musician who wants to understand it and take it further.
+
+CHORD PROGRESSION: ${chords}
+${genre ? 'GENRE CONTEXT: ' + genre : ''}
+${section ? 'SECTION: ' + section : ''}
+
+Provide a detailed but practical analysis covering:
+
+KEY & MODE
+- What key(s) this progression fits in
+- The mode or scale feel (major, minor, Dorian, etc.)
+- Roman numeral analysis (I, IV, V, etc.)
+
+EMOTIONAL CHARACTER
+- The mood and emotional quality
+- Why these specific chords create that feeling (be specific about chord functions and intervals)
+
+CHORD-BY-CHORD BREAKDOWN
+- The role of each chord (tonic, subdominant, dominant, borrowed, etc.)
+- Any interesting or unusual choices
+
+MOVEMENT & RESOLUTION
+- How tension and resolution work in this progression
+- Any deceptive cadences, modal borrowing, or clever voice leading
+
+WHERE TO TAKE IT NEXT
+Give 3 concrete options:
+1. A variation that keeps the same vibe but adds color
+2. A contrasting section (chorus or bridge) that works well with this
+3. A chord substitution to try for a different mood
+
+TEMPO & GROOVE SUGGESTIONS
+- Ideal BPM range and rhythmic feel for this progression`;
+
+  const btn = document.querySelector('#panel-chord .btn-generate');
+  setLoading(btn, true);
+  try {
+    const result = await callClaude(prompt);
+    showResult('chord', result);
+  } catch (e) {
+    showError('chord', e.message);
+  } finally {
+    setLoading(btn, false);
+  }
+}
+
+// ---- Tool 2: Song Builder ----
+async function runSongBuilder() {
+  const theme = document.getElementById('song-theme').value.trim();
+  if (!theme) { alert('Please describe your song concept.'); return; }
+  const genre = document.getElementById('song-genre').value;
+  const key = document.getElementById('song-key').value;
+
+  const prompt = `You are a professional songwriter and music producer. Create a detailed structural blueprint for a song based on this concept.
+
+CONCEPT: ${theme}
+GENRE: ${genre}
+${key ? 'KEY: ' + key : 'Choose the best key for this concept.'}
+
+Build a complete song structure with specific details for each section:
+
+OVERALL VISION
+- Recommended key and why it fits the mood
+- Tempo (BPM range) and time signature
+- Core emotional arc from intro to outro
+
+SECTION-BY-SECTION BLUEPRINT
+For each section (Intro, Verse 1, Pre-Chorus if applicable, Chorus, Verse 2, Bridge, Outro):
+- Chord progression (actual chords, not just Roman numerals)
+- What changes from the previous section and why
+- The emotional job this section does
+- Arrangement note (what instruments/elements to add or strip away)
+- Approximate duration (bars/seconds)
+
+MELODIC DIRECTION
+- General contour suggestions for the vocal melody in the verse vs chorus
+- Where the hook sits (highest note, big rhythmic moment, etc.)
+
+DYNAMIC ARC
+- How the energy builds and releases across the song
+- Your 2 biggest moment recommendations
+
+PRODUCTION NOTES
+- 3 specific production choices that would serve this concept well`;
+
+  const btn = document.querySelector('#panel-song .btn-generate');
+  setLoading(btn, true);
+  try {
+    const result = await callClaude(prompt);
+    showResult('song', result);
+  } catch (e) {
+    showError('song', e.message);
+  } finally {
+    setLoading(btn, false);
+  }
+}
+
+// ---- Tool 3: Lyric Workshop ----
+async function runLyricWorkshop() {
+  const theme = document.getElementById('lyric-theme').value.trim();
+  if (!theme) { alert('Please describe what this section is about.'); return; }
+  const section = document.getElementById('lyric-section').value;
+  const style = document.getElementById('lyric-style').value.trim();
+  const rhyme = document.getElementById('lyric-rhyme').value;
+
+  const prompt = `You are a professional lyricist with deep expertise in songwriting craft. Generate creative lyric ideas and raw material for a songwriter to work from.
+
+SECTION: ${section}
+WHAT IT'S ABOUT: ${theme}
+${style ? 'STYLE / INFLUENCE: ' + style : ''}
+${rhyme ? 'RHYME SCHEME: ' + rhyme : ''}
+
+IMPORTANT: Don't write complete, polished lyrics. Instead, give the songwriter raw creative fuel: specific images, fresh angles, unexpected metaphors, and concrete line options they can shape further. Real songwriting is about finding the unexpected detail, not the obvious phrase.
+
+Provide:
+
+CORE IMAGES & METAPHORS
+- 5-6 specific, concrete images or metaphors that capture this feeling unusually well
+- Avoid clichés. Aim for images that are specific and a little unexpected.
+
+ANGLES TO APPROACH THIS FROM
+- 3 different perspectives or framings for this section (first person immediate, retrospective, second person address, observational, etc.)
+
+LINE OPTIONS (give 3 variations of each type)
+- A strong opening line for this section
+- A potential hook or title-worthy phrase
+- A line with internal rhyme or sonic texture
+
+RHYME POSSIBILITIES
+- 5 fresh rhyme pairs or near-rhymes that fit the theme (avoid cliché pairs)
+
+A DRAFT PASS
+Write one full draft of this section (4-8 lines) that incorporates the best of the above. Label it clearly as DRAFT A. Then write a contrasting DRAFT B that tries a completely different angle.`;
+
+  const btn = document.querySelector('#panel-lyric .btn-generate');
+  setLoading(btn, true);
+  try {
+    const result = await callClaude(prompt);
+    showResult('lyric', result);
+  } catch (e) {
+    showError('lyric', e.message);
+  } finally {
+    setLoading(btn, false);
+  }
+}
+
+// ---- Tool 4: Genre Lab ----
+async function runGenreLab() {
+  const genre = document.getElementById('genre-input').value.trim();
+  if (!genre) { alert('Please enter a genre or subgenre.'); return; }
+  const focus = document.getElementById('genre-focus').value;
+  const goal = document.getElementById('genre-goal').value.trim();
+
+  const prompt = `You are a musicologist and professional producer with deep expertise across all genres. Provide a comprehensive, technically useful guide to this genre for a songwriter/producer.
+
+GENRE: ${genre}
+${focus !== 'all' ? 'FOCUS: ' + focus : ''}
+${goal ? 'SONGWRITER GOAL: ' + goal : ''}
+
+Cover the following (adjust depth based on focus area):
+
+THE SOUND AND FEEL
+- What makes this genre unmistakably itself
+- The core emotional territory it occupies
+- Why listeners are drawn to it
+
+CHORD PROGRESSIONS
+- The 3-4 most characteristic progressions (write actual chords, e.g. Am - G - F - E)
+- Roman numeral patterns common to the genre
+- Any modal or borrowed chord tendencies
+
+SCALES AND HARMONY
+- Primary scales used
+- Any genre-specific harmonic techniques or "rules"
+
+RHYTHM AND GROOVE
+- Typical time signatures and feels
+- Characteristic rhythmic patterns, syncopation, or polyrhythm
+- Tempo ranges
+
+SONG STRUCTURE
+- Typical structure for this genre (does it use a standard verse-chorus, through-composed, or something else?)
+- Section lengths that feel idiomatic
+
+PRODUCTION AND INSTRUMENTATION
+- Core instruments and sounds that define the genre
+- Key production techniques, effects, or approaches
+- What to avoid if you want to sound authentic
+
+LYRICAL THEMES AND STYLE
+- Common subject matter
+- Lyrical style (direct vs metaphorical, simple vs literary, etc.)
+- Language quirks or idioms
+
+KEY ARTISTS TO STUDY
+- 5 essential reference artists (include one non-obvious choice)
+
+${goal ? 'SPECIFIC ADVICE FOR YOUR GOAL\n- How to incorporate ' + genre + ' elements into your existing style without losing your identity\n- The 3 most transferable techniques\n- Common mistakes when blending genres' : ''}`;
+
+  const btn = document.querySelector('#panel-genre .btn-generate');
+  setLoading(btn, true);
+  try {
+    const result = await callClaude(prompt);
+    showResult('genre', result);
+  } catch (e) {
+    showError('genre', e.message);
+  } finally {
+    setLoading(btn, false);
+  }
+}
+
+// Enter key shortcuts
+document.getElementById('chord-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') runChordAnalyzer();
+});
+document.getElementById('genre-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') runGenreLab();
+});
+</script>
+</body>
+</html>
